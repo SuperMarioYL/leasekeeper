@@ -300,6 +300,18 @@ func (b *Broker) Acquire(ctx context.Context, opt AcquireOptions) Result {
 				Message:  fmt.Sprintf("%s is held by %s; not waiting", opt.Resource, l.Owner),
 			}
 		}
+		if b.pending[opt.Agent][opt.Resource] != nil {
+			// One queued acquire per agent and resource: a second one would leave
+			// the first in the queue with nothing pointing at it, and the freed
+			// lease would be handed to that orphan instead of the live waiter.
+			b.mu.Unlock()
+			return Result{
+				Verdict:  Error,
+				Resource: opt.Resource,
+				Holder:   l.Owner,
+				Message:  fmt.Sprintf("%s is already waiting for %s held by %s", opt.Agent, opt.Resource, l.Owner),
+			}
+		}
 		if _, err := b.graph.Add(opt.Agent, l.Owner); err != nil {
 			// Unreachable: the cycle precheck above runs under the same lock.
 			b.mu.Unlock()
@@ -485,12 +497,35 @@ func (b *Broker) dropWaitLocked(w *waiter) {
 	if len(b.queues[w.resource]) == 0 {
 		delete(b.queues, w.resource)
 	}
-	for _, other := range b.pending[w.agent] {
-		if other.holder == w.holder {
+	b.dropEdgeUnlessHeldLocked(w.agent, w.holder)
+}
+
+// dropEdgeUnlessHeldLocked removes agent -> holder when none of the agent's
+// queued acquires still waits on that holder.
+func (b *Broker) dropEdgeUnlessHeldLocked(agent, holder string) {
+	for _, other := range b.pending[agent] {
+		if other.holder == holder {
 			return
 		}
 	}
-	b.graph.Remove(w.agent, w.holder)
+	b.graph.Remove(agent, holder)
+}
+
+// retargetWaitersLocked points every acquire still queued for res at the agent
+// that now holds it. A waiter records its holder when it is queued, so without
+// this the graph keeps naming the previous owner after a hand-off: status would
+// report an edge to an agent that holds nothing, and a later acquire that is
+// actually safe would be refused as a cycle.
+func (b *Broker) retargetWaitersLocked(res lease.Resource, holder string) {
+	for _, w := range b.queues[res] {
+		if w.holder == holder {
+			continue
+		}
+		previous := w.holder
+		w.holder = holder
+		b.dropEdgeUnlessHeldLocked(w.agent, previous)
+		b.graph.Set(w.agent, holder)
+	}
 }
 
 // cancelWaiter drops a queued acquire, or reports the grant if the hand-off won
@@ -520,6 +555,7 @@ func (b *Broker) handOffLocked(res lease.Resource) {
 	w.granted = true
 	b.table.Put(lease.Lease{Resource: res, Owner: w.agent, Acquired: time.Now(), TTL: w.ttl})
 	b.dropWaitLocked(w)
+	b.retargetWaitersLocked(res, w.agent)
 	w.ch <- Result{
 		Verdict:  Granted,
 		Resource: res,
@@ -563,7 +599,16 @@ func (b *Broker) handle(conn net.Conn) {
 			writeResponse(writer, Response{Verdict: Error, Message: "acquire needs an agent identity"})
 			return
 		}
-		result := b.Acquire(context.Background(), AcquireOptions{
+		if req.TTLSec < 0 {
+			// A negative TTL would be read as 0 by seconds(), and 0 means "held
+			// until released" — the opposite of what the caller asked for.
+			writeResponse(writer, Response{Verdict: Error, Message: "ttl_sec must not be negative; 0 holds the lease until it is released"})
+			return
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go b.watchDisconnect(ctx, cancel, reader)
+		result := b.Acquire(ctx, AcquireOptions{
 			Agent:    req.Agent,
 			Resource: res,
 			TTL:      seconds(req.TTLSec),
@@ -623,6 +668,24 @@ func (b *Broker) handle(conn net.Conn) {
 
 	default:
 		writeResponse(writer, Response{Verdict: Error, Message: fmt.Sprintf("unknown op %q", req.Op)})
+	}
+}
+
+// watchDisconnect cancels a waiting acquire as soon as the client's socket
+// reaches EOF. A killed agent never sends a goodbye, and a lease handed to it
+// afterwards can never be released, so the dropped connection is the only
+// signal the broker gets that the waiter is gone.
+func (b *Broker) watchDisconnect(ctx context.Context, cancel context.CancelFunc, reader *bufio.Reader) {
+	for {
+		if _, err := reader.ReadBytes('\n'); err != nil {
+			cancel()
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		default:
+		}
 	}
 }
 

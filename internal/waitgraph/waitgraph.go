@@ -86,6 +86,20 @@ func (g *WaitGraph) Add(waiter, holder string) ([]string, error) {
 	return nil, nil
 }
 
+// Set records waiter -> holder without the cycle check.
+//
+// It exists for edges the broker does not choose: when a lease is handed to the
+// next waiter, the agents queued behind that resource are already waiting and
+// their edge moves to the new holder. Refusing such an edge would hide a wait
+// that really exists — and if the move does close a loop, the report has to say
+// so instead of pretending nobody is waiting.
+func (g *WaitGraph) Set(waiter, holder string) {
+	if g.wait[waiter] == nil {
+		g.wait[waiter] = make(map[string]struct{})
+	}
+	g.wait[waiter][holder] = struct{}{}
+}
+
 // Remove drops the edge waiter -> holder if present.
 func (g *WaitGraph) Remove(waiter, holder string) {
 	if holders, ok := g.wait[waiter]; ok {

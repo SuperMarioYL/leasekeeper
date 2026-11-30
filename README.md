@@ -7,7 +7,7 @@
 ### Leasekeeper is the lease broker that stops parallel coding agents from deadlocking.
 
 [![Go](https://img.shields.io/badge/Go-1.24-00ADD8?logo=go&logoColor=white)](https://go.dev)
-[![Release](https://img.shields.io/badge/release-v0.1.0-56e656)](https://github.com/SuperMarioYL/leasekeeper/releases)
+[![Release](https://img.shields.io/badge/release-v0.2.0-56e656)](https://github.com/SuperMarioYL/leasekeeper/releases)
 [![License](https://img.shields.io/badge/license-MIT-3fb950)](./LICENSE)
 [![Platforms](https://img.shields.io/badge/platforms-linux%20%7C%20macOS%20%7C%20windows-8a93a5)](https://github.com/SuperMarioYL/leasekeeper/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/SuperMarioYL/leasekeeper/ci.yml?label=ci)](https://github.com/SuperMarioYL/leasekeeper/actions/workflows/ci.yml)
@@ -231,7 +231,7 @@ Each of these owns something real. The last row is the part the others do not re
 
 ## Limitations
 
-Read these before adopting it. They are the boundaries the plan draws around v0.1.
+Read these before adopting it. They are the boundaries the plan draws around v0.2.
 
 - **The broker is one local process per run session on one host.** No distributed leases, no cross-machine coordination.
 - **The agent, or its wrapper, has to call `acquire` and `release`.** Kernel-level interception of an unmodified agent (LD_PRELOAD, ptrace, seccomp) is out of scope, so `leasekeeper run -- <command>` is the seam.
@@ -242,7 +242,7 @@ Read these before adopting it. They are the boundaries the plan draws around v0.
 
 ## Roadmap
 
-**Shipped in v0.1.0** — file, port, GPU and quota leases; `run`, `acquire`, `release`, `status` and `demo`; the wait-for graph with cycle refusal; TTL expiry; FIFO queueing; a session-counted broker that shuts down when the last run leaves.
+**Shipped in v0.2.0** — file, port, GPU and quota leases; `run`, `acquire`, `release`, `status` and `demo`; the wait-for graph with cycle refusal; TTL expiry; FIFO queueing; a session-counted broker that shuts down when the last run leaves. v0.2.0 hardens the queue behind that graph: numeric resource ids are canonical, a hand-off re-points every remaining waiter at the new holder, one agent cannot queue twice for one resource, a queued client that disconnects is dropped before it can be granted anything, and a negative `--ttl` is refused instead of meaning "held forever".
 
 **Open: the demand gate.** The plan puts a falsification gate in front of the product — cite two or more real collision or circular-wait incidents and run five developer interviews, with at least two reporting lost work. That gate has **not** passed: the evidence base is topic-level and cites no incident. [`docs/validation.md`](./docs/validation.md) records the count and the interview script, and the launch plan stays gated behind it. Nothing in this README claims validated demand, because it is exactly what has not been established.
 

@@ -46,10 +46,13 @@ func ParseResource(s string) (Resource, error) {
 		}
 		return Resource(KindPort + ":" + strconv.Itoa(n)), nil
 	case KindGPU:
-		if _, err := strconv.Atoi(name); err != nil {
+		// The id is re-rendered from the parsed number, exactly like a port:
+		// otherwise "gpu:0" and "gpu:00" would be two leases on one GPU.
+		n, err := strconv.Atoi(name)
+		if err != nil {
 			return "", fmt.Errorf("resource %q: gpu id must be a number", s)
 		}
-		return Resource(KindGPU + ":" + name), nil
+		return Resource(KindGPU + ":" + strconv.Itoa(n)), nil
 	case KindQuota:
 		return Resource(KindQuota + ":" + name), nil
 	default:

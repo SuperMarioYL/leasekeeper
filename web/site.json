@@ -4,7 +4,7 @@
   "meta": {
     "visual_style": "neon-particle",
     "demo_source": "docs/demo-results.json",
-    "content_version": "v0.1.0"
+    "content_version": "v0.2.0"
   },
   "github": "https://github.com/SuperMarioYL/leasekeeper",
   "palette": "auto",
@@ -50,8 +50,8 @@
         "zh": "排队，而不是抢占"
       },
       "body": {
-        "en": "Waiting is first-in-first-out. The agent queued first is served first once the holder releases, so concurrency keeps working instead of failing.",
-        "zh": "等待严格先来先服务。持有者释放后，最早排队的 Agent 先拿到租约，并发度得以保持，而不是直接失败。"
+        "en": "Waiting is first-in-first-out. The agent queued first is served first once the holder releases, and every waiter still behind it is re-pointed at the new holder, so the graph never names an agent that holds nothing. One agent can queue at most once per resource, and a queued client that disconnects is dropped instead of inheriting the lease.",
+        "zh": "等待严格先来先服务。持有者释放后，最早排队的 Agent 先拿到租约，排在它后面的等待者会改为指向新的持有者，等待图因此不会指向一个什么都没持有的 Agent。同一 Agent 对同一资源最多排队一次；排队中的客户端若断开，会被直接移除，而不会继承租约。"
       }
     }
   ],
@@ -128,8 +128,8 @@
       "zh": "broker 是单机上每次运行一个本地进程：没有分布式租约，也没有跨机器协调。"
     },
     {
-      "en": "An agent has to call acquire and release itself, or run under `leasekeeper run`. Kernel-level interception is out of scope for v0.1.",
-      "zh": "Agent 必须自己调用 acquire 与 release，或者在 `leasekeeper run` 下运行。内核级拦截不在 v0.1 范围内。"
+      "en": "An agent has to call acquire and release itself, or run under `leasekeeper run`. Kernel-level interception is out of scope for v0.2.",
+      "zh": "Agent 必须自己调用 acquire 与 release，或者在 `leasekeeper run` 下运行。内核级拦截不在 v0.2 范围内。"
     },
     {
       "en": "GPU and quota are named resources an agent leases by agreement; Leasekeeper does not fence a driver or enforce VRAM.",
@@ -192,8 +192,8 @@
           "zh": "一次 acquire 发生了什么"
         },
         "body": {
-          "en": "The caller names the resource. The broker reads the lease table: if it is free the lease is granted and the owner recorded. If someone else holds it, the broker asks the wait-for graph whether making this agent wait would close a loop. It grants, queues or refuses — and a refusal names the cycle instead of blocking.",
-          "zh": "调用方声明资源名。broker 先查租约表：空闲就直接授予并记录持有者。若已被别人持有，broker 会问等待图：让这个 Agent 等待是否会闭合成环。结果是授予、排队或拒绝 —— 而拒绝会直接给出环，而不是继续阻塞。"
+          "en": "The caller names the resource. The broker reads the lease table: if it is free the lease is granted and the owner recorded. If someone else holds it, the broker asks the wait-for graph whether making this agent wait would close a loop. It grants, queues or refuses — and a refusal names the cycle instead of blocking. A queued wait belongs to exactly one agent and one resource, and it is cancelled if that client disconnects.",
+          "zh": "调用方声明资源名。broker 先查租约表：空闲就直接授予并记录持有者。若已被别人持有，broker 会问等待图：让这个 Agent 等待是否会闭合成环。结果是授予、排队或拒绝 —— 而拒绝会直接给出环，而不是继续阻塞。每次排队只属于一个 Agent 和一个资源，客户端若断开则取消该等待。"
         },
         "image": {
           "light": "/assets/presentation/process-light.svg",
@@ -211,8 +211,8 @@
           "zh": "可以租用什么"
         },
         "body": {
-          "en": "Four resource kinds ship in v0.1: file, port, gpu and quota. The kind is part of the name, so a file path can never collide with a port number. Agents reach the broker through the `leasekeeper run` wrapper, which puts the socket in the child's environment.",
-          "zh": "v0.1 内置四种资源类型：file、port、gpu、quota。类型是资源名的一部分，因此文件路径永远不会和端口号冲突。Agent 通过 `leasekeeper run` 包装器访问 broker，它会把这个 socket 放进子进程的环境变量。"
+          "en": "Four resource kinds ship in v0.2: file, port, gpu and quota. The kind is part of the name, so a file path can never collide with a port number, and a numeric id is canonical, so `gpu:00` and `gpu:0` are one lease. Agents reach the broker through the `leasekeeper run` wrapper, which puts the socket in the child's environment.",
+          "zh": "v0.2 内置四种资源类型：file、port、gpu、quota。类型是资源名的一部分，因此文件路径永远不会和端口号冲突；数字型 id 会规范化，`gpu:00` 与 `gpu:0` 是同一个租约。Agent 通过 `leasekeeper run` 包装器访问 broker，它会把这个 socket 放进子进程的环境变量。"
         },
         "image": {
           "light": "/assets/presentation/integrations-light.svg",

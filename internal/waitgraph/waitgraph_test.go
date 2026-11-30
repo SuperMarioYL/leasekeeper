@@ -112,6 +112,28 @@ func TestRemoveEdgeLetsTheCycleCloseOnceTheHolderLetsGo(t *testing.T) {
 	}
 }
 
+// TestSetRecordsEdgeWithoutCycleCheck covers the edge the broker does not
+// choose: when a lease is handed to the next waiter, the agents already queued
+// behind that resource move to the new holder even if that closes a loop. The
+// wait is real, so the graph must record it instead of hiding it.
+func TestSetRecordsEdgeWithoutCycleCheck(t *testing.T) {
+	g := New()
+	if _, err := g.Add("b", "c"); err != nil {
+		t.Fatalf("setup b -> c: %v", err)
+	}
+	// c -> b would be refused through Add, but it is the truth after a hand-off.
+	if _, err := g.Add("c", "b"); err == nil {
+		t.Fatal("Add must still refuse a cycle so this test exercises Set")
+	}
+	g.Set("c", "b")
+	if !g.WaitingOn("c", "b") {
+		t.Fatal("Set did not record the edge")
+	}
+	if got, want := g.Waiters("b"), []string{"c"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("waiters(b) = %v, want %v", got, want)
+	}
+}
+
 // TestWaitersAndEdgesAreOrdered keeps report output deterministic.
 func TestWaitersAndEdgesAreOrdered(t *testing.T) {
 	g := New()

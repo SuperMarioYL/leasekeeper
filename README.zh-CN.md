@@ -7,7 +7,7 @@
 ### Leasekeeper 是让并行 Coding Agent 不再互相死锁的租约仲裁器。
 
 [![Go](https://img.shields.io/badge/Go-1.24-00ADD8?logo=go&logoColor=white)](https://go.dev)
-[![Release](https://img.shields.io/badge/release-v0.1.0-56e656)](https://github.com/SuperMarioYL/leasekeeper/releases)
+[![Release](https://img.shields.io/badge/release-v0.2.0-56e656)](https://github.com/SuperMarioYL/leasekeeper/releases)
 [![License](https://img.shields.io/badge/license-MIT-3fb950)](./LICENSE)
 [![Platforms](https://img.shields.io/badge/platforms-linux%20%7C%20macOS%20%7C%20windows-8a93a5)](https://github.com/SuperMarioYL/leasekeeper/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/SuperMarioYL/leasekeeper/ci.yml?label=ci)](https://github.com/SuperMarioYL/leasekeeper/actions/workflows/ci.yml)
@@ -231,7 +231,7 @@ $ leasekeeper status
 
 ## 限制
 
-采用之前请先读这几条。它们是方案给 v0.1 划定的边界。
+采用之前请先读这几条。它们是方案给 v0.2 划定的边界。
 
 - **broker 是单机上每次运行会话一个本地进程。** 没有分布式租约，也没有跨机器协调。
 - **必须由 Agent 自己，或者它的包装器，调用 `acquire` 与 `release`。** 对未修改 Agent 做内核级拦截（LD_PRELOAD、ptrace、seccomp）不在范围内，因此 `leasekeeper run -- <命令>` 就是那个接缝。
@@ -242,7 +242,7 @@ $ leasekeeper status
 
 ## 路线图
 
-**v0.1.0 已交付** —— file、port、gpu、quota 四类租约；`run`、`acquire`、`release`、`status`、`demo`；带环拒绝的等待图；TTL 过期；先来先服务的排队；按会话计数、最后一个 run 离开即关闭的 broker。
+**v0.2.0 已交付** —— file、port、gpu、quota 四类租约；`run`、`acquire`、`release`、`status`、`demo`；带环拒绝的等待图；TTL 过期；先来先服务的排队；按会话计数、最后一个 run 离开即关闭的 broker。v0.2.0 加固了等待图背后的队列：数字型资源 id 统一规范化；租约交接后，仍在排队的等待者会改为指向新的持有者；同一 Agent 不能对同一资源重复排队；排队中的客户端断开后会先被移除，不会被授予任何租约；负的 `--ttl` 会被拒绝，而不是变成“永久持有”。
 
 **尚未通过：需求验证闸门。** 方案在产品前面设了一道证伪闸门 —— 引用两条以上真实的资源冲突或循环等待事件，并访谈五位开发者，其中至少两位报告过真实损失。这道闸门**没有通过**：现有证据只停留在话题层面，没有引用任何具体事件。[`docs/validation.md`](./docs/validation.md) 记录了计数结果与访谈脚本，发布计划仍然被它挡在后面。本 README 不声称需求已被验证，因为这恰恰是尚未被证实的东西。
 
